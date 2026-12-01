@@ -7,51 +7,78 @@ coincidences **AB**, and, behind a toggle, a third detector **C** with **AC**,
 
 Packet format: [docs/protocol.md](docs/protocol.md).
 
-**Live page:** https://openphysics.github.io/de2AlteraOptics/. Pick a data source:
+## Quick start (no install)
+
+1. Connect the DE2's RS-232 port to the PC with a **USB-to-RS232 adapter that
+   Windows 11 supports** (see [Hardware](#hardware)).
+2. Open **https://openphysics.github.io/de2AlteraOptics/** in **Chrome or Edge**.
+3. Set **Data source** to **USB serial (Web Serial)**, click **Connect** and pick
+   the adapter's COM port (e.g. *USB Serial Port (COM11)*).
+
+A and B should start counting. Chrome remembers the permission, so after the
+first time it is one click per session.
+
+```
+DE2 RS-232 ──► FTDI USB-RS232 adapter ──► Windows COM port ──Web Serial──► browser
+```
+
+## Hardware
+
+- **Adapter:** a standard (not null-modem) USB-to-RS232 adapter with a DB9 end,
+  built on a **genuine FTDI FT232R** chip. Windows installs the driver
+  automatically. Check in Device Manager → *Ports* → *Properties → Details →
+  Hardware Ids* that it shows `VID_0403`. Newer Prolific chips (PL2303GT/GS/GC)
+  also work.
+- **Avoid:** old Prolific **PL2303TA/HXA** adapters (Windows 11's driver refuses
+  them: "PL2303TA DO NOT SUPPORT WINDOWS 11"), unbranded no-name cables,
+  TTL/3.3 V "USB-serial" boards, and **null-modem/DCE** adapters such as the
+  StarTech ICUSB232FTN (transmit and receive are crossed).
+- **Settings:** 19200 baud, 8N1, no flow control (the page sets these).
+
+## Data sources
 
 | Source | Needs | Browsers |
 |---|---|---|
-| **Local bridge** | `npm run bridge` on the lab PC (reads `/dev/ttyUSB0`); the hosted page connects to `http://localhost:8787` | Chrome, Edge, Firefox (Chrome may ask to allow local-network access) |
-| **USB serial (Web Serial)** | nothing installed, but the USB-serial adapter must have a working OS driver (FTDI, CH340, CP210x; **not** PL2303TA on Windows 11) | Chrome, Edge |
+| **USB serial (Web Serial)**, the recommended one | an adapter with a working OS driver (above) | Chrome, Edge |
+| **Local bridge** | `npm run bridge` on the lab PC; the page reads `http://localhost:8787` | Chrome, Edge, Firefox (Chrome may ask to allow local-network access) |
 | **Simulator** | nothing: simulated heralded single-photon source | any |
 
-## How it works
+## Fallback: local bridge (Linux / WSL)
+
+Use this when the browser cannot open the adapter: Firefox/Safari, or an
+adapter whose Windows driver is blocked. `server/bridge.ts` (plain Node, no
+native modules) reads a serial device and streams decoded packets to the page
+over Server-Sent Events.
 
 ```
-DE2 RS-232 ──► PL2303 USB adapter ──usbipd──► WSL /dev/ttyUSB0
-                                              │ server/bridge.ts (Node)
-                                              ▼  Server-Sent Events
-                                    browser http://localhost:5173
+DE2 RS-232 ──► USB adapter ──► /dev/ttyUSB0 ──► server/bridge.ts ──SSE──► browser
 ```
 
-The bridge runs inside Node (no native modules) and streams decoded packets to
-the page, so any browser works. The adapter is passed to WSL because Prolific's
-Windows 11 driver refuses PL2303TA chips; Linux's `pl2303` driver supports them.
-
-## Setup (once per Windows boot / replug)
-
-Admin PowerShell, first time only:
+Under WSL2 the adapter must first be passed through with
+[usbipd-win](https://github.com/dorssel/usbipd-win), in an admin PowerShell:
 
 ```powershell
-usbipd bind --busid 2-4        # 067b:2303 Prolific adapter; check `usbipd list`
+usbipd list                          # find the adapter's BUSID
+usbipd bind --busid <BUSID>          # once
+usbipd attach --wsl --busid <BUSID>  # after every replug / WSL restart
 ```
 
-Each time the adapter is replugged or WSL restarts:
+While attached to WSL the adapter is invisible to Windows (and to Web Serial).
+`usbipd detach --busid <BUSID>` gives it back.
 
-```powershell
-usbipd attach --wsl --busid 2-4
-```
+Linux's `pl2303` driver still supports PL2303TA chips, so this route also
+rescues an old Prolific cable.
 
-## Run
+## Development
 
 ```bash
 npm install
-npm run dev          # real board on /dev/ttyUSB0  → http://localhost:5173
-npm run dev:sim      # simulated heralded single-photon source (no hardware)
-npm start            # build + standalone server on http://localhost:8787
+npm run dev          # page + bridge on /dev/ttyUSB0  → http://localhost:5173
+npm run dev:sim      # page + simulated board
+npm start            # build + standalone bridge/page on http://localhost:8787
 ```
 
-Options (flags for `node server/bridge.ts`, or env vars for `npm run dev`):
+Bridge options (flags for `node server/bridge.ts`, or env vars for `npm run dev`):
 `--device` / `DE2_DEVICE`, `--baud` / `DE2_BAUD`, `--simulate` / `DE2_SIMULATE=1`,
 `--capture file.bin` / `DE2_CAPTURE` (save the raw byte stream), `--port` / `PORT`.
 

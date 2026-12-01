@@ -1,6 +1,7 @@
 # DE2 coincidence-counter serial protocol
 
-Verified on hardware 2026-11-20 (PL2303TA USB-RS232 adapter on the DE2 DB9 port).
+Verified on hardware 2026-11-20 (PL2303TA adapter via Linux) and 2026-12-01
+(FTDI FT232R adapter, Windows COM port and Chrome Web Serial).
 
 - **19200 baud, 8 data bits, no parity, 1 stop bit**, no flow control.
 - One packet every **~100 ms** (99 packets in 10 s).
