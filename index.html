@@ -7,106 +7,112 @@
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
-    <header class="top">
-      <div>
-        <h1>DE2 Coincidence Counter</h1>
-        <p class="sub">Singles and coincidences from the FPGA, 100 ms gates</p>
-      </div>
-      <div class="source">
-        <label>
-          Data source
-          <select id="source">
-            <option value="bridge">Local bridge</option>
+    <div class="app">
+      <header class="top">
+        <div class="brand">
+          <h1>DE2 Coincidence Counter</h1>
+          <span class="sub">FPGA singles &amp; coincidences · 100 ms gates</span>
+        </div>
+        <div class="source">
+          <select id="source" aria-label="Data source">
             <option value="webserial">USB serial (Web Serial)</option>
+            <option value="bridge">Local bridge</option>
             <option value="sim">Simulator (demo)</option>
           </select>
-        </label>
-        <label id="bridge-url-label">
-          Bridge URL
-          <input id="bridge-url" type="url" placeholder="same origin" />
-        </label>
-        <button id="connect" type="button">Connect</button>
-        <div id="status" class="pill" role="status" aria-live="polite">
-          Not connected
+          <input id="bridge-url" type="url" placeholder="this server"
+            aria-label="Bridge URL" />
+          <button id="connect" type="button" class="primary">Connect</button>
+          <div id="status" class="pill" role="status" aria-live="polite">
+            Not connected
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <section class="controls" aria-label="Acquisition settings">
-      <label>
-        Integration time
-        <select id="integration">
-          <option value="1">0.1 s</option>
-          <option value="5">0.5 s</option>
-          <option value="10">1 s</option>
-          <option value="20">2 s</option>
-          <option value="50">5 s</option>
-          <option value="100">10 s</option>
-          <option value="300">30 s</option>
-          <option value="600">60 s</option>
-        </select>
-      </label>
-      <label>
-        Coincidence window Δt (ns)
-        <input id="window" type="number" min="0" step="0.1" />
-      </label>
-      <button id="calibrate" type="button"
-        title="Set Δt = R_AB / (R_A·R_B) from the last window. Only valid when there are no true pairs (e.g. a long delay inserted).">
-        Calibrate Δt
-      </button>
-      <label class="switch">
-        <input id="three" type="checkbox" />
-        <span>Third detector (C, AC, BC)</span>
-      </label>
-      <div class="spacer"></div>
-      <button id="pause" type="button">Pause</button>
-      <button id="record" type="button">Record</button>
-      <button id="download" type="button" disabled>Download CSV</button>
-    </section>
-
-    <div class="progress" aria-hidden="true"><div id="progress"></div></div>
-
-    <main>
-      <h2>Singles</h2>
-      <div id="singles" class="cards"></div>
-      <h2>Coincidences</h2>
-      <div id="coinc" class="cards"></div>
-
-      <div class="charts">
-        <figure>
-          <figcaption>Singles rate (counts/s)</figcaption>
-          <canvas id="chart-singles"></canvas>
-          <div class="legend" id="legend-singles"></div>
-        </figure>
-        <figure>
-          <figcaption>Coincidence rate (counts/s); dashed = accidentals</figcaption>
-          <canvas id="chart-coinc"></canvas>
-          <div class="legend" id="legend-coinc"></div>
-        </figure>
-      </div>
-      <div class="row">
-        <button id="clear" type="button">Clear chart</button>
+      <section class="toolbar" aria-label="Acquisition settings">
+        <label class="inline">
+          Integrate
+          <select id="integration">
+            <option value="1">0.1 s</option>
+            <option value="5">0.5 s</option>
+            <option value="10">1 s</option>
+            <option value="20">2 s</option>
+            <option value="50">5 s</option>
+            <option value="100">10 s</option>
+            <option value="300">30 s</option>
+            <option value="600">60 s</option>
+          </select>
+        </label>
+        <label class="inline">
+          Δt
+          <input id="window" type="number" min="0" step="0.1" />
+          ns
+        </label>
+        <button id="calibrate" type="button"
+          title="Set Δt = R_AB / (R_A·R_B) from the last window. Only valid with no true pairs (e.g. a long delay inserted in one arm).">
+          Calibrate
+        </button>
+        <span class="sep" aria-hidden="true"></span>
+        <label class="switch">
+          <input id="three" type="checkbox" role="switch" />
+          <span class="track" aria-hidden="true"></span>
+          Third detector
+        </label>
+        <label class="switch">
+          <input id="log" type="checkbox" role="switch" />
+          <span class="track" aria-hidden="true"></span>
+          Log scale
+        </label>
+        <div class="spacer"></div>
         <span id="rec-info" class="muted"></span>
-      </div>
+        <button id="pause" type="button">Pause</button>
+        <button id="clear" type="button" title="Clear both charts">Clear charts</button>
+        <button id="record" type="button">● Record</button>
+        <button id="download" type="button" disabled>Download CSV</button>
+        <button id="open-raw" type="button" title="Raw counters and channel mapping">Counters…</button>
+      </section>
 
-      <details class="raw">
-        <summary>Raw counters &amp; channel mapping</summary>
-        <p class="muted">
-          The board sends 8 counters per packet. Block one detector at a time
-          to check which counter belongs to which channel, then change the
-          mapping here (saved in this browser).
-        </p>
-        <table>
-          <thead>
-            <tr><th>Counter</th><th>Last packet</th><th>Rate (/s)</th><th>Channel</th></tr>
-          </thead>
-          <tbody id="raw-rows"></tbody>
-        </table>
-        <button id="reset-map" type="button">Reset mapping</button>
-        <p class="muted">Last packet (hex):</p>
-        <pre id="hex"></pre>
-      </details>
-    </main>
+      <div class="progress" aria-hidden="true"><div id="progress"></div></div>
+
+      <section id="tiles" class="tiles" aria-label="Rates"></section>
+
+      <section class="charts">
+        <figure>
+          <header>
+            <figcaption>Singles <span class="muted">counts/s</span></figcaption>
+            <div class="legend" id="legend-singles"></div>
+          </header>
+          <div class="plot"><canvas id="chart-singles"></canvas></div>
+        </figure>
+        <figure>
+          <header>
+            <figcaption>Coincidences <span class="muted">counts/s · dashed = accidentals</span></figcaption>
+            <div class="legend" id="legend-coinc"></div>
+          </header>
+          <div class="plot"><canvas id="chart-coinc"></canvas></div>
+        </figure>
+      </section>
+    </div>
+
+    <dialog id="raw-dialog" aria-labelledby="raw-title">
+      <header>
+        <h2 id="raw-title">Raw counters &amp; channel mapping</h2>
+        <button id="close-raw" type="button" class="small" aria-label="Close">✕</button>
+      </header>
+      <p class="muted">
+        The board sends 8 counters per packet. Block one detector at a time to
+        see which counter belongs to which channel, then fix the mapping here
+        (saved in this browser).
+      </p>
+      <table>
+        <thead>
+          <tr><th>Counter</th><th>Last packet</th><th>Rate (/s)</th><th>Channel</th></tr>
+        </thead>
+        <tbody id="raw-rows"></tbody>
+      </table>
+      <p class="muted">Last packet (hex)</p>
+      <pre id="hex"></pre>
+      <footer><button id="reset-map" type="button">Reset mapping</button></footer>
+    </dialog>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

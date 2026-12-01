@@ -37,6 +37,7 @@ interface Settings {
   packetsPerBlock: number;
   windowNs: number;
   three: boolean;
+  log: boolean;
   map: ChannelMap;
 }
 
@@ -45,6 +46,7 @@ const DEFAULTS: Settings = {
   packetsPerBlock: 10,
   windowNs: 1.3,
   three: false,
+  log: false,
   map: { ...DEFAULT_CHANNEL_MAP },
 };
 
@@ -86,50 +88,60 @@ function el(tag: string, cls?: string, text?: string): HTMLElement {
   return e;
 }
 
-const color = (ch: Channel) => `var(--c-${ch})`;
 const cssColor = (ch: Channel) =>
   getComputedStyle(document.documentElement)
     .getPropertyValue(`--c-${ch}`)
     .trim();
 
-// --- cards --------------------------------------------------------------------
+// --- tiles --------------------------------------------------------------------
 
-interface Card {
+interface Tile {
   root: HTMLElement;
-  value: HTMLElement;
-  sigma: HTMLElement;
-  detail: HTMLElement;
+  num: HTMLElement;
+  meta: HTMLElement;
+  chips: HTMLElement;
 }
 
-const cards = new Map<string, Card>();
+const tiles = new Map<string, Tile>();
+/** Grid order: singles (+ g2) on the first row, coincidences on the second. */
+const TILE_ORDER = ['A', 'B', 'C', 'g2', 'AB', 'AC', 'BC', 'ABC'] as const;
 
-function makeCard(title: string, swatch: string): Card {
-  const root = el('article', 'card');
+function makeTile(key: string, name: string, kind: string, unit: string): Tile {
+  const root = el('article', 'tile');
+  root.style.setProperty('--tile-c', `var(--c-${key})`);
   const head = el('header');
-  const dot = el('span', 'dot');
-  dot.style.background = swatch;
-  head.append(dot, el('h3', '', title));
-  const value = el('div', 'value', '—');
-  const sigma = el('div', 'sigma', '');
-  const detail = el('div', 'detail', '');
-  root.append(head, value, sigma, detail);
-  return { root, value, sigma, detail };
+  head.append(el('span', 'name', name), el('span', 'kind', kind));
+  const value = el('div', 'value');
+  const num = el('span', 'num', '—');
+  value.append(num, el('span', 'unit', unit));
+  const meta = el('div', 'meta', '\u00a0');
+  const chips = el('div', 'chips');
+  root.append(head, value, meta, chips);
+  return { root, num, meta, chips };
 }
 
-function buildCards(): void {
-  const singles = $('singles');
-  const coinc = $('coinc');
-  for (const ch of CHANNELS) {
-    if (ch === 'D') continue;
-    const card = makeCard(ch, color(ch));
-    cards.set(ch, card);
-    (isCoincidence(ch) ? coinc : singles).append(card.root);
+function buildTiles(): void {
+  const host = $('tiles');
+  for (const key of TILE_ORDER) {
+    const tile =
+      key === 'g2'
+        ? makeTile('g2', 'g⁽²⁾(0)', 'heralded by A', '')
+        : makeTile(
+            key,
+            key,
+            isCoincidence(key) ? 'coincidence' : 'single',
+            '/s'
+          );
+    tiles.set(key, tile);
+    host.append(tile.root);
   }
-  const g2 = makeCard('g⁽²⁾(0), heralded by A', 'var(--muted)');
-  g2.root.classList.add('wide');
-  cards.set('g2', g2);
-  coinc.append(g2.root);
   applyVisibility();
+}
+
+function setChips(t: Tile, chips: { text: string; good?: boolean }[]): void {
+  t.chips.replaceChildren(
+    ...chips.map((c) => el('span', c.good ? 'chip good' : 'chip', c.text))
+  );
 }
 
 function visibleChannels(): Channel[] {
@@ -141,7 +153,8 @@ function visibleChannels(): Channel[] {
 function applyVisibility(): void {
   const vis = new Set<string>(visibleChannels());
   if (settings.three) vis.add('g2');
-  for (const [key, card] of cards) card.root.hidden = !vis.has(key);
+  for (const [key, tile] of tiles) tile.root.hidden = !vis.has(key);
+  $('tiles').style.setProperty('--cols', settings.three ? '4' : '3');
   singlesChart.series = seriesFor(
     ['A', 'B', 'C'].filter((c) => vis.has(c)) as Channel[],
     false
@@ -163,7 +176,7 @@ function seriesFor(chs: Channel[], acc: boolean): Series[] {
   return chs.map((ch) => {
     const s: Series = {
       key: acc ? `${ch}_acc` : ch,
-      label: acc ? `${ch} accidentals` : ch,
+      label: acc ? `${ch} acc.` : ch,
       color: cssColor(ch),
     };
     if (acc) s.dashed = true;
@@ -210,29 +223,38 @@ function analyse(block: Block): Analysis {
 
 let last: Analysis | null = null;
 
-function renderCards(a: Analysis): void {
+function renderTiles(a: Analysis): void {
   for (const ch of CHANNELS) {
-    const card = cards.get(ch);
-    if (!card) continue;
+    const tile = tiles.get(ch);
+    if (!tile) continue;
     const { value, sigma } = rate(a.n[ch], a.T);
-    card.value.textContent = `${formatNumber(value)} /s`;
-    card.sigma.textContent = `± ${formatNumber(sigma)} /s · N = ${a.n[ch].toLocaleString()} in ${a.T.toFixed(1)} s`;
+    tile.num.textContent = formatNumber(value);
+    tile.meta.textContent = `± ${formatNumber(sigma)} /s · N = ${a.n[ch].toLocaleString()} in ${a.T.toFixed(1)} s`;
     const acc = a.acc[ch];
     if (acc !== undefined) {
-      const net = value - acc;
       const car = acc > 0 ? value / acc : Number.NaN;
-      card.detail.textContent = `accidentals ${formatNumber(acc)} /s · net ${formatNumber(net)} /s · CAR ${formatNumber(car)}`;
+      setChips(tile, [
+        { text: `accidentals ${formatNumber(acc)} /s` },
+        { text: `CAR ${formatNumber(car)}`, good: car > 10 },
+      ]);
     }
   }
-  const g2 = cards.get('g2');
+  const g2 = tiles.get('g2');
   if (g2) {
     const g = heraldedG2(a.n.A, a.n.AB, a.n.AC, a.n.ABC);
-    g2.value.textContent = Number.isFinite(g.value) ? g.value.toFixed(3) : '—';
-    g2.sigma.textContent = Number.isFinite(g.sigma)
-      ? `± ${g.sigma.toFixed(3)}  (N_A·N_ABC / N_AB·N_AC)`
+    const ok = Number.isFinite(g.value) && Number.isFinite(g.sigma);
+    g2.num.textContent = ok ? g.value.toFixed(3) : '—';
+    g2.meta.textContent = ok
+      ? `± ${g.sigma.toFixed(3)} · N_A·N_ABC / (N_AB·N_AC)`
       : 'needs AB and AC coincidences';
-    g2.detail.textContent =
-      'Classical light ≥ 1; a single photon gives < 1. Integrate longer for a small error.';
+    if (ok && g.sigma > 0) {
+      const k = (1 - g.value) / g.sigma;
+      setChips(g2, [
+        k > 3
+          ? { text: `${k.toFixed(1)}σ below 1: nonclassical`, good: true }
+          : { text: 'classical light: g⁽²⁾ ≥ 1' },
+      ]);
+    } else setChips(g2, []);
   }
 }
 
@@ -334,7 +356,7 @@ const integrator = new BlockIntegrator(settings.packetsPerBlock);
 const t0 = Date.now();
 let paused = false;
 
-buildCards();
+buildTiles();
 buildRawTable();
 
 const integration = $<HTMLSelectElement>('integration');
@@ -353,7 +375,7 @@ windowInput.addEventListener('change', () => {
   if (Number.isFinite(v) && v >= 0) {
     settings.windowNs = v;
     saveSettings();
-    if (last) renderCards(analyseAgain(last));
+    if (last) renderTiles(analyseAgain(last));
   }
 });
 
@@ -378,7 +400,7 @@ $('calibrate').addEventListener('click', () => {
   settings.windowNs = Number(dt.toFixed(3));
   windowInput.value = String(settings.windowNs);
   saveSettings();
-  renderCards(analyseAgain(last));
+  renderTiles(analyseAgain(last));
 });
 
 const three = $<HTMLInputElement>('three');
@@ -387,6 +409,27 @@ three.addEventListener('change', () => {
   settings.three = three.checked;
   saveSettings();
   applyVisibility();
+});
+
+const logToggle = $<HTMLInputElement>('log');
+logToggle.checked = settings.log;
+function applyLog(): void {
+  singlesChart.log = coincChart.log = settings.log;
+  singlesChart.draw();
+  coincChart.draw();
+}
+logToggle.addEventListener('change', () => {
+  settings.log = logToggle.checked;
+  saveSettings();
+  applyLog();
+});
+applyLog();
+
+const rawDialog = $<HTMLDialogElement>('raw-dialog');
+$('open-raw').addEventListener('click', () => rawDialog.showModal());
+$('close-raw').addEventListener('click', () => rawDialog.close());
+rawDialog.addEventListener('click', (ev) => {
+  if (ev.target === rawDialog) rawDialog.close(); // backdrop click
 });
 
 const pauseBtn = $<HTMLButtonElement>('pause');
@@ -406,7 +449,7 @@ recordBtn.addEventListener('click', () => {
     rows = [];
     recordStart = Date.now();
   }
-  recordBtn.textContent = recording ? 'Stop' : 'Record';
+  recordBtn.textContent = recording ? '■ Stop' : '● Record';
   recordBtn.classList.toggle('rec', recording);
   downloadBtn.disabled = recording || rows.length === 0;
   updateRecInfo();
@@ -438,7 +481,7 @@ const status = $('status');
 function onBlock(block: Block): void {
   const a = analyse(block);
   last = a;
-  renderCards(a);
+  renderTiles(a);
   block.sums.forEach((s, i) => {
     const cell = rawCells[i];
     if (cell) cell.rate.textContent = formatNumber(s / a.T);
@@ -461,9 +504,14 @@ function onBlock(block: Block): void {
   }
 }
 
-function setStatus(kind: 'ok' | 'warn' | 'err', text: string): void {
+function setStatus(
+  kind: 'ok' | 'warn' | 'err',
+  text: string,
+  detail = text
+): void {
   status.className = `pill ${kind}`;
   status.textContent = text;
+  status.title = detail;
 }
 
 function onPacket(p: PacketMsg): void {
@@ -485,17 +533,22 @@ const SOURCE_NAMES: Record<string, string> = {
 };
 
 function onStatus(s: StatusMsg): void {
-  const where = `${s.device} @ ${s.baud}`;
-  const sim = s.source === 'simulator' ? ' (SIMULATED)' : '';
+  const via = SOURCE_NAMES[s.source] ?? s.source;
+  const where = `${s.device} @ ${s.baud} baud`;
   if (s.error) setStatus('err', s.error);
   else if (!s.open) setStatus('warn', `Opening ${where}…`);
   else if (!s.receiving)
-    setStatus('warn', `${where}: port open, no data${sim}`);
-  else
+    setStatus('warn', `Port open, no data · ${via}`, where);
+  else {
+    const bad = s.dropped ? ` · ${s.dropped} bad` : '';
     setStatus(
       s.source === 'simulator' ? 'warn' : 'ok',
-      `Receiving via ${SOURCE_NAMES[s.source] ?? s.source} · ${where}${sim} · ${s.packets} packets${s.dropped ? `, ${s.dropped} bad` : ''}`
+      s.source === 'simulator'
+        ? `Simulated data · ${s.packets.toLocaleString()} packets`
+        : `Receiving · ${via} · ${s.packets.toLocaleString()} packets${bad}`,
+      `${via}: ${where}, ${s.packets} packets, ${s.dropped} bad`
     );
+  }
 }
 
 // --- data source selection ------------------------------------------------------
@@ -506,7 +559,13 @@ const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(
 /** Served by the bridge or Vite → same origin; hosted (Pages) → localhost. */
 const DEFAULT_BRIDGE_URL = isLocalHost ? '' : 'http://localhost:8787';
 
-let sourceKind = loadPref('source', 'bridge') as 'bridge' | 'webserial' | 'sim';
+// Hosted page: Web Serial is the no-install path. Dev server: use its bridge.
+const DEFAULT_SOURCE =
+  !isLocalHost && webSerialSupported() ? 'webserial' : 'bridge';
+let sourceKind = loadPref('source', DEFAULT_SOURCE) as
+  | 'bridge'
+  | 'webserial'
+  | 'sim';
 let bridgeUrl = loadPref('bridgeUrl', DEFAULT_BRIDGE_URL);
 let current: Source | null = null;
 
@@ -528,7 +587,6 @@ function savePref(key: string, value: string): void {
 
 const sourceSelect = $<HTMLSelectElement>('source');
 const bridgeInput = $<HTMLInputElement>('bridge-url');
-const bridgeLabel = $('bridge-url-label');
 const connectBtn = $<HTMLButtonElement>('connect');
 
 if (!webSerialSupported()) {
@@ -545,7 +603,8 @@ sourceSelect.value = sourceKind;
 bridgeInput.value = bridgeUrl;
 
 function syncSourceUi(): void {
-  bridgeLabel.hidden = sourceKind !== 'bridge';
+  // on the dev server / bridge itself the stream is same-origin: nothing to set
+  bridgeInput.hidden = sourceKind !== 'bridge' || isLocalHost;
   connectBtn.textContent = current ? 'Disconnect' : 'Connect';
 }
 

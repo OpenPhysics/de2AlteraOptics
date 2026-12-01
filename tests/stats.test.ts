@@ -54,3 +54,12 @@ describe('mapCounts', () => {
     expect(m.D).toBe(0);
   });
 });
+
+describe('chart tick labels', async () => {
+  const { formatTick } = await import('../src/ui/chart.ts');
+  it('formats compactly', () => {
+    expect([0, 0.01, 2.5, 500, 1000, 2500, 15000, 1e6].map(formatTick)).toEqual(
+      ['0', '0.01', '2.5', '500', '1k', '2.5k', '15k', '1M']
+    );
+  });
+});
