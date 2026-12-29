@@ -31,4 +31,5 @@ Example (first packet of the capture):
 | 7 | ABC | assumed |
 
 Check the assumed rows by connecting a detector to C and blocking inputs one at a
-time; fix the map in the page under **Raw counters & channel mapping**.
+time; fix the map in the page under **Counters…** → **Raw counters &
+channel mapping**.

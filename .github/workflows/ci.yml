@@ -6,8 +6,14 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Caller must grant the scopes the reusable workflows request (CodeQL needs
+# security-events: write, dependency-review needs pull-requests: write). The repo
+# default token is read-only, so without this block reusable calls fail at startup.
 permissions:
   contents: read
+  actions: read
+  security-events: write
+  pull-requests: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -48,3 +54,10 @@ jobs:
           name: dist
           path: dist/
           retention-days: 7
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    uses: OpenPhysics/relay/.github/workflows/shared-dependency-review.yml@main
+
+  codeql:
+    uses: OpenPhysics/relay/.github/workflows/shared-codeql.yml@main

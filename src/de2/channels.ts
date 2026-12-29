@@ -1,10 +1,11 @@
 /**
  * Logical channels and their mapping onto the 8 hardware counters.
  *
- * Counters 0 (A), 1 (B) and 4 (AB) are confirmed by the 2026-11-20 capture
- * (A ~15 k/s, B ~25 k/s, AB ~ accidentals). The C-related indices are an
- * assumption until a third detector is wired to the C input; the map is
- * editable in the UI.
+ * Counters 0 (A) and 1 (B) are confirmed by the 2026-11-20 capture
+ * (A ~15 k/s, B ~25 k/s). Counter 4 is likely AB, inferred only from its
+ * ~0.5 /s being consistent with accidentals. The D and C-related indices
+ * are an assumption until detectors are wired to those inputs; the map is
+ * editable in the UI. See docs/protocol.md.
  */
 
 export const CHANNELS = ['A', 'B', 'C', 'D', 'AB', 'AC', 'BC', 'ABC'] as const;

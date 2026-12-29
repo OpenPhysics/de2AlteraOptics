@@ -45,7 +45,7 @@ DE2 RS-232 ──► FTDI USB-RS232 adapter ──► Windows COM port ──Web
 
 ## Fallback: local bridge (Linux / WSL)
 
-Use this when the browser cannot open the adapter: Firefox/Safari, or an
+Use this when the browser cannot open the adapter: Firefox, or an
 adapter whose Windows driver is blocked. `server/bridge.ts` (plain Node, no
 native modules) reads a serial device and streams decoded packets to the page
 over Server-Sent Events.
@@ -71,12 +71,18 @@ rescues an old Prolific cable.
 
 ## Development
 
+Requires Node.js 26 or later.
+
 ```bash
 npm install
 npm run dev          # page + bridge on /dev/ttyUSB0  → http://localhost:5173
 npm run dev:sim      # page + simulated board
 npm start            # build + standalone bridge/page on http://localhost:8787
+npm run start:sim    # same as npm start, with a simulated board
+npm run bridge       # standalone bridge without rebuilding (serves dist/ if built)
 ```
+
+Lint, typecheck, test and build scripts are listed under [Checks](#checks).
 
 Bridge options (flags for `node server/bridge.ts`, or env vars for `npm run dev`):
 `--device` / `DE2_DEVICE`, `--baud` / `DE2_BAUD`, `--simulate` / `DE2_SIMULATE=1`,
@@ -86,18 +92,23 @@ Bridge options (flags for `node server/bridge.ts`, or env vars for `npm run dev`
 
 - **Integration time** 0.1–60 s (multiples of the 100 ms FPGA gate).
 - Rates with Poisson errors, counts N in the window.
-- **Accidentals** R₁R₂Δt, net rate and coincidence-to-accidental ratio for each
-  coincidence. **Calibrate Δt** sets Δt = R_AB/(R_A R_B) from the last window.
-  Use it only with no true pairs, e.g. a long cable delay in one arm.
+- **Accidentals** and the coincidence-to-accidental ratio (**CAR**) for each
+  coincidence. Accidentals are R₁R₂Δt for pairs and
+  (R_AB R_C + R_AC R_B + R_BC R_A)Δt for ABC. **Calibrate**, next to the Δt
+  field, sets Δt = R_AB/(R_A R_B) from the last window. Use it only with no
+  true pairs, e.g. a long cable delay in one arm.
 - **Third detector** toggle: C, AC, BC, ABC and g⁽²⁾(0) = N_A N_ABC / (N_AB N_AC).
-- Strip charts, **Record** → **Download CSV** (mapped and raw counters).
-- **Raw counters & channel mapping**: live values of all 8 counters and an
-  editable counter → channel map (saved in the browser).
+- Strip charts (with dashed accidental lines for AB and AC), **Record** →
+  **Download CSV** (mapped and raw counters).
+- **Counters…** opens **Raw counters & channel mapping**: live values of all 8
+  counters and an editable counter → channel map (saved in the browser).
 
 ## CI / deploy
 
 - `.github/workflows/ci.yml`: lint, typecheck, tests, build, plus a simulator
-  smoke test of the bridge (stream, CORS allow/deny), on every push and PR.
+  smoke test of the bridge (stream, CORS allow/deny), on every push to `main`,
+  every PR, and manual runs. It also runs CodeQL analysis and, on PRs,
+  dependency review through the shared `OpenPhysics/relay` workflows.
 - `.github/workflows/deploy.yml`: builds and publishes `dist/` to GitHub Pages
   on every push to `main`.
 
@@ -110,3 +121,5 @@ and localhost; add more with `DE2_ALLOW_ORIGIN="https://a.example,…"`. It bind
 ```bash
 npm run lint && npm run check && npm test && npm run build
 ```
+
+`npm run format` reformats the code with Biome.
